@@ -10,7 +10,7 @@ Use Python 3.10+ and a recent desktop Chrome or Edge with WebGL 2. No Node.js or
 python serve.py
 ```
 
-Open [Guitarvis](http://127.0.0.1:8765/). Change the port with `--port 9000`. Press Ctrl+C to stop the local server. The first run retrieves pinned [MediaPipe Tasks Vision](https://www.npmjs.com/package/@mediapipe/tasks-vision/v/0.10.22-rc.20250304) files and Google's [Hand Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker) model, verifies their hashes and caches them in `web/vendor/`. Use `python serve.py --prepare-only` to prefetch these assets for offline use. The server binds to loopback and serves only `web/`.
+Open [Guitarvis](http://127.0.0.1:8765/). Change the port with `--port 9000`. Press Ctrl+C to stop the local server. The server binds to loopback and serves only `web/`. The browser loads pinned [MediaPipe Tasks Vision](https://www.npmjs.com/package/@mediapipe/tasks-vision/v/0.10.22-rc.20250304) files from jsDelivr and Google's [Hand Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker) model from Google Cloud Storage directly at runtime.
 
 ## Three ways to play
 
@@ -52,4 +52,4 @@ The [Python tools](tools/README.md) run independently of the browser. They extra
 
 ## GitHub Pages
 
-Select **GitHub Actions** in Settings → Pages, then run **Publish Guitarvis to Pages** from the Actions tab. Deployment is manual. It downloads and verifies the model assets, then publishes the contents of `web/` only. No Python server runs on Pages. Relative URLs work under a project subpath or at the root of a custom domain. Follow [GitHub's custom domain instructions](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site) and enable HTTPS for camera and microphone access.
+Select **GitHub Actions** in Settings → Pages. **Publish Guitarvis to Pages** runs automatically on every push to `master` (and can also be triggered manually from the Actions tab), publishing the contents of `web/` directly (no asset download step or Python server runs on Pages). Relative URLs work under a project subpath or at the root of a custom domain. Follow [GitHub's custom domain instructions](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site) and enable HTTPS for camera and microphone access.

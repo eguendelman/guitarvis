@@ -1,8 +1,6 @@
 # Never publish private video, tracks or local experiments.
 /local/
 
-# Downloaded on first launch
-/web/vendor/
 /node_modules/
 /dist/
 __pycache__/

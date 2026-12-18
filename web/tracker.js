@@ -1,17 +1,23 @@
 // Classic worker: the WASM loader uses importScripts. Process one frame at a time.
+const TASKS_VISION_CDN =
+  'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22-rc.20250304';
+const MODEL_URL =
+  'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+
 let tracker;
 
 async function initialize() {
-  const { HandLandmarker } = await import('./vendor/vision_bundle.mjs');
-  const asset = (file) => new URL(`vendor/${file}`, self.location.href).href;
+  const { HandLandmarker } = await import(
+    `${TASKS_VISION_CDN}/vision_bundle.mjs`
+  );
   return HandLandmarker.createFromOptions(
     {
-      wasmLoaderPath: asset('wasm/vision_wasm_internal.js'),
-      wasmBinaryPath: asset('wasm/vision_wasm_internal.wasm'),
+      wasmLoaderPath: `${TASKS_VISION_CDN}/wasm/vision_wasm_internal.js`,
+      wasmBinaryPath: `${TASKS_VISION_CDN}/wasm/vision_wasm_internal.wasm`,
     },
     {
       baseOptions: {
-        modelAssetPath: asset('hand_landmarker.task'),
+        modelAssetPath: MODEL_URL,
         delegate: 'CPU',
       },
       runningMode: 'VIDEO',

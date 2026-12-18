@@ -11,7 +11,7 @@ from functools import partial
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
-from serve import prepare, WEB, WebHandler
+from serve import WEB, WebHandler
 
 
 class TestHandler(WebHandler):
@@ -120,7 +120,6 @@ def main():
         parser.error("Specify --browser with a Chrome or Edge executable")
     if bool(args.video) != bool(args.tracks):
         parser.error("Provide both --video and --tracks or neither")
-    prepare()
     for prefix, page in [
         ("", "player"),
         ("/guitarvis", "editor"),
