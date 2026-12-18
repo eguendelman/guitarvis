@@ -1,4 +1,5 @@
 import { Attack, Fusion, Stroke, neck, shapeMatch } from './signal.js';
+import { createEffects } from './shared/effects.js';
 
 const $ = (id) => document.getElementById(id);
 const video = document.querySelector('video');
@@ -26,6 +27,21 @@ let picks = null,
   nut = null,
   pose = null;
 const shapes = new Map();
+let view = 'live', effects = null, tracked = null, chord = null;
+const history = [];
+const point = ({ x, y }) => [x, y];
+const hand = (landmarks) => landmarks ? { xy: landmarks.map(point) } : null;
+const views = document.querySelectorAll('[data-view]');
+function selectView(next) {
+  view = next;
+  for (const button of views) {
+    button.setAttribute('aria-pressed', String(button.dataset.view === view));
+  }
+  $('trails').disabled = view === 'original';
+}
+for (const button of views) {
+  button.onclick = () => selectView(button.dataset.view);
+}
 const defaultGuide = $('guide').textContent;
 const distance = (p, q) => Math.hypot(p.x - q.x, p.y - q.y);
 function line(c, a, b, color, width = 2) {
@@ -119,6 +135,7 @@ function drawBurst(now) {
     $('hit').textContent = 'Ready';
     return;
   }
+  if (view !== 'live') return; // Keep the sidebar animation in every mode.
   const { p, dir, match, speed } = burst;
   const u = 1 - Math.exp(-age / 180),
     radius = p.size * (1.5 + Math.min(speed * 0.1, 1.5));
@@ -182,7 +199,7 @@ function resetNeck() {
   nut = null;
   axis = null;
   marking = false;
-  pose = null;
+  pose = chord = null;
   shapes.clear();
   $('mark').textContent = 'Mark neck';
   $('guide').textContent = defaultGuide;
@@ -195,6 +212,7 @@ function resetNeck() {
 $('clear').onclick = resetNeck;
 $('mark').onclick = () => {
   resetNeck();
+  if (view === 'original' || view === 'comic') selectView('guide');
   marking = true;
   $('clear').hidden = false;
   canvas.style.cursor = 'crosshair';
@@ -242,7 +260,9 @@ function updateNeck() {
       ? tips
       : null;
   $('save').disabled = !!lesson;
-  $('guess').textContent = shapeMatch(shapes, pose) ?? '—';
+  const name = shapeMatch(shapes, pose);
+  if (name !== chord?.name) chord = name ? { name, t: measured / 1000 } : null;
+  $('guess').textContent = name ?? '—';
 }
 document.querySelector('form').onsubmit = (e) => {
   e.preventDefault();
@@ -272,7 +292,8 @@ document.querySelector('form').onsubmit = (e) => {
 function resetMotion() {
   stroke = new Stroke();
   fusion = new Fusion();
-  picks = frets = null;
+  picks = frets = tracked = chord = null;
+  history.length = 0;
   trail = [];
   burst = null;
   drawStrings(Infinity);
@@ -296,6 +317,10 @@ function receive(hands, time) {
   if (ordered.length === 1 && ordered[0][9].x > canvas.width / 2 !== right)
     ordered.unshift(null);
   [picks, frets] = ordered;
+  // Sample trails on tracker results, never on repeated display frames.
+  if (tracked) history.push(tracked);
+  if (history.length > 7) history.shift();
+  tracked = { t: time / 1000, pick: hand(picks), fret: hand(frets) };
   $('hands').textContent =
     hands.length === 2
       ? 'Both hands'
@@ -333,26 +358,52 @@ function trigger(now, motion) {
     (event.dir > 0 ? '↓ Down' : '↑ Up') +
     (event.match ? ' + sound' : ' · motion');
 }
+function sizeCameraView() {
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+  $('stage').style.aspectRatio = `${canvas.width}/${canvas.height}`;
+}
 function paint(now) {
+  if (video.videoWidth && video.videoHeight &&
+      (video.videoWidth !== canvas.width || video.videoHeight !== canvas.height)) {
+    sizeCameraView();
+    // A camera orientation / resolution change invalidates pixel calibration.
+    resetMotion();
+    resetNeck();
+  }
   if (mic?.attack?.sample(now)) fusion.attack(now);
   trigger(now, null);
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  drawRuler();
-  if (now - measured < 270) {
-    drawHand(picks, mint);
-    drawHand(frets, peach);
-  } else if (frets || picks) {
-    picks = frets = null;
+  if (now - measured >= 270 && (frets || picks)) {
+    picks = frets = tracked = null;
+    history.length = 0;
     updateNeck();
     $('hands').textContent = 'Searching…';
   }
   trail = trail.filter((t) => now - t.time < 245);
-  if ($('trails').checked) {
-    for (let i = 1; i < trail.length; i++) {
-      ctx.globalAlpha = (i / trail.length) * 0.65;
-      line(ctx, trail[i - 1].p, trail[i].p, mint, (i / trail.length) * 12);
+  if (view === 'live') {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    drawRuler();
+    drawHand(picks, mint);
+    drawHand(frets, peach);
+    if ($('trails').checked) {
+      for (let i = 1; i < trail.length; i++) {
+        ctx.globalAlpha = (i / trail.length) * 0.65;
+        line(ctx, trail[i - 1].p, trail[i].p, mint, (i / trail.length) * 12);
+      }
+      ctx.globalAlpha = 1;
     }
-    ctx.globalAlpha = 1;
+  } else {
+    effects ??= createEffects(canvas);
+    effects.draw({
+      video, mode: view, time: now / 1000, mirror: true, chord,
+      frame: {
+        ...tracked,
+        neck: axis ? { nut: point(nut), twelfth: point(axis.point(12)) } : null,
+      },
+      strum: burst && { t: burst.time / 1000, dir: burst.dir > 0 ? 'down' : 'up' },
+      history: $('trails').checked ? history : [],
+    });
+    if (view === 'guide' && marking && nut) circle(nut, 7, peach);
   }
   drawBurst(now);
   frameId = requestAnimationFrame(paint);
@@ -424,6 +475,8 @@ function stop(note = 'Camera off') {
   worker?.terminate();
   worker = null;
   cancelAnimationFrame(frameId);
+  effects?.destroy();
+  effects = null;
   resetMotion();
   resetNeck();
   idle();
@@ -474,9 +527,7 @@ async function openCamera(session) {
     video.srcObject = input;
     await video.play();
     if (camera !== session) return;
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-    $('stage').style.aspectRatio = `${canvas.width}/${canvas.height}`;
+    sizeCameraView();
     $('intro').hidden = true;
     $('status').textContent = 'Camera on · mirrored';
     $('hands').textContent = 'Searching…';
@@ -502,7 +553,7 @@ $('camera').onclick = () => {
   $('camera').textContent = 'Cancel';
   $('camera').classList.add('active');
   try {
-    worker = new Worker('./tracker.js');
+    worker = new Worker(new URL('./tracker.js', import.meta.url));
     worker.onerror = (e) => {
       if (camera === session) reportError(e.message);
     };

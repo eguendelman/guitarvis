@@ -1,0 +1,6 @@
+# CPython 3.11 or 3.12, 64-bit. Hands models are bundled in this release.
+numpy==1.26.4
+opencv-contrib-python==4.11.0.86
+mediapipe==0.10.21
+jax==0.4.38
+jaxlib==0.4.38

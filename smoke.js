@@ -38,6 +38,10 @@ async function until(ready) {
 
 async function run() {
   testSignals();
+  if (!byId('camera')) {
+    const { testStudio } = await import('./studio.test.js');
+    return testStudio();
+  }
   const canvas = document.createElement('canvas');
   canvas.width = 640;
   canvas.height = 360;
@@ -57,6 +61,12 @@ async function run() {
   byId('camera').click();
   await until(() => byId('hands').textContent === 'No hands');
   check(byId('overlay').width === 640, 'Camera canvas alignment');
+  for (const mode of ['original', 'comic', 'guide', 'live']) {
+    const button = document.querySelector(`[data-view="${mode}"]`);
+    button.click();
+    await new Promise(requestAnimationFrame);
+    check(button.getAttribute('aria-pressed') === 'true', `Live mode ${mode}`);
+  }
   byId('mic').click();
   await until(() => byId('mode').textContent === 'Motion + mic');
   byId('camera').click();

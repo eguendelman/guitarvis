@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Guitarvis annotations v1",
+  "description": "All times in seconds from playback start. Arrays are strictly time-ordered. Positions use original unmirrored video pixels with top-left origin.",
+  "type": "object",
+  "required": ["schema", "source", "frames", "chords", "strums"],
+  "properties": {
+    "schema": {"const": "guitarvis/1"},
+    "title": {"type": "string"},
+    "source": {
+      "type": "object", "required": ["width", "height", "duration", "fps"],
+      "properties": {
+        "width": {"type": "integer", "minimum": 1},
+        "height": {"type": "integer", "minimum": 1},
+        "duration": {"type": "number", "exclusiveMinimum": 0},
+        "fps": {"type": "number", "exclusiveMinimum": 0, "description": "Nominal sampling rate. Use t for playback."}
+      }
+    },
+    "neck": {"$ref": "#/$defs/neck"},
+    "frames": {"type": "array", "items": {
+      "type": "object", "required": ["t", "pick", "fret"],
+      "properties": {
+        "t": {"$ref": "#/$defs/time"},
+        "pick": {"$ref": "#/$defs/hand"},
+        "fret": {"$ref": "#/$defs/hand"},
+        "targets": {"type": "array", "items": {"$ref": "#/$defs/point"}},
+        "neck": {"$ref": "#/$defs/neck"}
+      }
+    }},
+    "chords": {"type": "array", "items": {
+      "type": "object", "required": ["t", "name"],
+      "properties": {
+        "t": {"$ref": "#/$defs/time"}, "name": {"type": "string", "pattern": "\\S"},
+        "frets": {"type": "array", "minItems": 6, "maxItems": 6, "description": "Low E to high e, -1 muted, 0 open.", "items": {"type": "integer", "minimum": -1, "maximum": 36}}
+      }
+    }},
+    "strums": {"type": "array", "items": {
+      "type": "object", "required": ["t", "dir"],
+      "properties": {"t": {"$ref": "#/$defs/time"}, "dir": {"enum": ["down", "up"]}}
+    }}
+  },
+  "$defs": {
+    "time": {"type": "number", "minimum": 0},
+    "point": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}},
+    "neck": {"type": "object", "required": ["nut", "twelfth"], "properties": {"nut": {"$ref": "#/$defs/point"}, "twelfth": {"$ref": "#/$defs/point"}}},
+    "hand": {
+      "type": ["object", "null"], "required": ["xy"],
+      "properties": {
+        "xy": {"type": "array", "minItems": 21, "maxItems": 21, "items": {"$ref": "#/$defs/point"}},
+        "outline": {"type": "array", "items": {"type": "array", "minItems": 3, "items": {"$ref": "#/$defs/point"}}}
+      }
+    }
+  }
+}

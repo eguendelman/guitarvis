@@ -1,75 +1,33 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width,initial-scale=1">
-    <title>Guitarvis · Live guitar effects</title>
-    <link rel="icon" href="data:,">
-    <link rel="stylesheet" href="./style.css">
-    <script type="module" src="./app.js"></script>
-  </head>
-  <body>
-    <header>
-      <div class="brand">
-        <svg aria-hidden="true" width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round">
-          <path d="M3 13v6m6-12v18M16 3v26m7-20v14m6-11v8"/>
-        </svg>
-        Guitarvis
-      </div>
-      <span class="label">Guitar mirror</span>
-    </header>
-    <main>
-      <section class="monitor" aria-label="Live guitar view">
-        <div id="stage">
-          <video muted playsinline></video>
-          <canvas id="overlay"></canvas>
-          <div id="intro">
-            <span class="label">Live strum visualizer</span>
-            <h1>Play in color.</h1>
-            <p>Frame both hands and your guitar.<br>Strum to send a ripple across the strings.</p>
-          </div>
-        </div>
-        <div class="bar">
-          <span id="status" role="status">Camera off</span>
-          <span id="hands">Mirrored view</span>
-        </div>
-        <div class="controls">
-          <button id="camera" class="primary" disabled>Start camera</button>
-          <button id="mic" disabled>Enable mic</button>
-          <span id="sound">Optional · listens for attacks</span>
-        </div>
-        <p class="note">Processed on this device. No recording or uploads. Stopping the camera also stops the mic.</p>
-      </section>
-      <aside>
-        <section class="card" aria-label="Strum effects">
-          <div class="row"><span class="label">Strums</span><span class="label" id="mode">Motion</span></div>
-          <div class="row"><strong id="count">0</strong><span id="hit">Waiting for motion</span></div>
-          <canvas width="600" height="112" id="strings" aria-hidden="true"></canvas>
-          <label class="row">Picking hand
-            <select id="side"><option value="right">Screen right</option><option value="left">Screen left</option></select>
-          </label>
-          <label class="row">Picking trail<input type="checkbox" id="trails" checked></label>
-        </section>
-        <section class="card" aria-label="Neck calibration">
-          <div class="row"><span class="label">Fret estimates</span><small>Experimental</small></div>
-          <p id="guide">Hold the neck steady and nearly parallel to the camera. Mark the nut and the 12th fret to estimate finger positions.</p>
-          <div class="controls"><button id="mark" disabled>Mark neck</button><button id="clear" hidden>Reset</button></div>
-          <div id="calibrated" hidden>
-            <div id="tips"><span>Index<b>–</b></span><span>Middle<b>–</b></span><span>Ring<b>–</b></span><span>Pinky<b>–</b></span></div>
-            <div class="row"><span>Shape guess</span><b id="guess">—</b></div>
-            <p>Teach two or more distinct shapes. Enter a name and hold the chord through the countdown. Only finger positions are compared, not notes or string contact.</p>
-            <form class="controls">
-              <input id="name" maxlength="12" aria-label="Shape name" placeholder="e.g. Am" required>
-              <button id="save" disabled>Save in 4s</button>
-            </form>
-            <p id="learned" role="status">No shapes yet</p>
-          </div>
-        </section>
-      </aside>
-    </main>
-    <footer>
-      <span>Use a recent desktop Chrome or Edge with WebGL 2.</span>
-      <span>Hand tracking by Google MediaPipe · <a href="https://www.apache.org/licenses/LICENSE-2.0" target="_blank" rel="noreferrer">Apache 2.0</a></span>
-    </footer>
-  </body>
-</html>
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Guitarvis · Play in color</title><link rel="icon" href="data:,"><link rel="stylesheet" href="./shared/studio.css">
+</head>
+<body class="home">
+<header><a href="./" class="logo">Guitarvis</a><nav><a href="./live/">Live</a><a href="./player/">Player</a><a href="./editor/">Editor</a></nav></header>
+<main>
+  <section class="hero">
+    <div><span class="eyebrow">Guitar visualization studio</span><h1>Play in <em>color.</em></h1>
+    <p>See your fingers move across the fretboard. Turn each stroke into a comic-book burst, live or on a recording.</p>
+    <a class="primary" href="./live/">Open live mirror <span>↗</span></a></div>
+    <svg class="art" viewBox="0 0 580 420" role="img" aria-label="Illustrated guitar strings, frets and a comic impact burst">
+      <defs><pattern id="dot" x="0" y="0" width="10" height="10" patternUnits="userSpaceOnUse"><circle cx="4" cy="4" r="2" fill="#bcadff"/></pattern></defs>
+      <circle cx="315" cy="210" r="193" fill="url(#dot)" opacity=".45"/>
+      <g transform="translate(-20,245) rotate(-13)"><rect x="0" y="-38" width="700" height="166" rx="16" fill="#151320" stroke="#ffab72" stroke-width="5"/>
+      <path d="M80 -38v166M210 -38v166M330 -38v166M440 -38v166M540 -38v166" stroke="#67587b" stroke-width="7"/>
+      <path d="M0 -18H700 M0 7H700 M0 32H700 M0 57H700 M0 82H700 M0 107H700" stroke="#fff5df" stroke-width="3"/>
+      <g fill="#8af3d1" stroke="#11131e" stroke-width="6"><circle cx="165" cy="7" r="17"/><circle cx="294" cy="32" r="17"/><circle cx="294" cy="57" r="17"/></g></g>
+      <path fill="#ffad72" stroke="#110e1e" stroke-width="8" d="M348 162L300 72 384 118 412 27 445 106 548 50 496 142 570 164 487 201 510 291 432 218 366 302 368 213 278 238Z"/>
+      <path fill="#161323" d="M411 95h66l-55 60h36L369 239l35-71h-38Z"/>
+      <path fill="#8af3d1" d="M136 55l8 38 35 9-35 9-8 38-9-38-35-9 35-9ZM305 304l7 28 28 7-28 6-7 30-7-30-27-6 27-7Z"/>
+    </svg>
+  </section>
+  <div class="routes">
+    <a href="./live/"><small>01 / Camera</small><h2>Live mirror <span>↗</span></h2><p>Follow both hands. Add mic-assisted strums, trails and ink effects.</p></a>
+    <a href="./player/"><small>02 / Playback</small><h2>Player <span>↗</span></h2><p>Open a video with its JSON. Switch styles, slow it down and jump between chords.</p></a>
+    <a href="./editor/"><small>03 / Annotations</small><h2>Editor <span>↗</span></h2><p>Find hands and strums, correct fingertip positions and label chords. Export a reusable file.</p></a>
+  </div>
+</main>
+<footer>Processed in your browser. No recordings or annotation files are uploaded.</footer>
+</body></html>

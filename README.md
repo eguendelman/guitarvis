@@ -1,41 +1,55 @@
 # Guitarvis
 
-A live guitar mirror that draws fingertip markers, motion trails and strum bursts over your webcam feed. An optional microphone helps confirm a strum when the picking motion is small.
+Visualize a guitar performance from a webcam or a local recording. Live and playback share the same fingertip, strum and comic effects. No sign-in, backend processing or media uploads.
 
 ## Run locally
 
-You'll need Python 3.10 or newer and a recent desktop Chrome or Edge with WebGL 2. No Node.js, package manager, API key or Python packages are needed.
+Use Python 3.10+ and a recent desktop Chrome or Edge with WebGL 2. No Node.js or extra Python packages are needed for the web app.
 
 ```sh
 python serve.py
 ```
 
-Open [127.0.0.1:8765](http://127.0.0.1:8765/) in your browser. Use `--port 9000` to change the port. Press Ctrl+C in the terminal to stop the server.
+Open [Guitarvis](http://127.0.0.1:8765/). Change the port with `--port 9000`. Press Ctrl+C to stop the local server. The first run retrieves pinned [MediaPipe Tasks Vision](https://www.npmjs.com/package/@mediapipe/tasks-vision/v/0.10.22-rc.20250304) files and Google's [Hand Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker) model, verifies their hashes and caches them in `web/vendor/`. Use `python serve.py --prepare-only` to prefetch these assets for offline use. The server binds to loopback and serves only `web/`.
 
-The first run downloads the pinned [MediaPipe Tasks Vision](https://www.npmjs.com/package/@mediapipe/tasks-vision/v/0.10.22-rc.20250304) files and Google's [Hand Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker) model. The launcher checks their hashes and caches them in `web/vendor/`, which Git ignores. Use `python serve.py --prepare-only` to cache them ahead of time. Once cached, you can run offline. The server only listens on loopback and serves the `web/` directory.
+## Three ways to play
 
-## Play
+### [Live mirror](http://127.0.0.1:8765/live/)
 
-1. Choose **Start camera** and frame both hands. Set the picking side as you see it in the mirrored preview. Mint marks your picking hand, orange marks the fretting hand.
-2. Strum across the strings. Enable the mic separately if you want to combine the sound of the attack with your movement. Audio alone cannot trigger a burst.
-3. Optionally select **Mark neck** and click the center of the nut, then the 12th fret wire. Hold the guitar steady and approximately parallel to the camera. Recalibrate if you move it.
-4. To compare chord shapes, give each shape a name and hold it through the countdown. Save at least two distinct examples. The app compares fingertip positions, not the notes being played. It can't tell whether you actually pressed a string.
+1. Start the camera with both hands in view. Select the picking side **as shown in the mirror**. Mint marks the picking hand and orange the fretting hand in the Live view.
+2. Switch between Live, Original, Guide and Comic while playing. The optional mic helps confirm attacks when hand motion is small; sound alone doesn't trigger bursts. No camera or microphone input is recorded or uploaded.
+3. Optionally mark the nut and 12th fret wire along the neck centerline. Keep the guitar steady and face-on. Name and save at least two distinct shapes to compare the fingertips to those examples. Stop, hiding the tab, or recalibrating clears the examples. Hiding the tab also releases the camera and mic.
 
-Camera frames and microphone samples stay in your browser. The app doesn't record, upload or play back your input. Stopping the camera or hiding the tab releases both devices and clears the learned shapes.
+### [Player](http://127.0.0.1:8765/player/)
+
+Drop a browser-playable recording and its JSON together, or open a video first and then add its JSON. H.264/AAC MP4 is a good starting point. **Original** shows the untouched video. **Guide** marks fingertips, strum direction, chord labels and any supplied fret targets. **Comic** adds a print shader, outlines, bursts and finger trails, with a Canvas fallback. Missing annotations don't prevent video playback.
+
+Click a chord or strum tick to seek. Short ticks are upstrokes; tall ones are downstrokes. Space toggles playback and left/right step between annotation samples (nominal steps if no tracks). Select a hand for the magnified view. Switch between player and editor using the navigation in the same tab without reloading your recording.
+
+### [Editor](http://127.0.0.1:8765/editor/)
+
+1. Open a video with or without annotations. Set the picking side **as shown in the unmirrored recording**. Optionally mark the nut and the 12th fret on a paused frame. This replaces any moving neck and explicit targets with one stationary calibration. Undo restores the previous data.
+2. Select **Find hands & strums**. The app samples the recording with a local hand model and estimates motion across the neck. Audio assistance uses nearby attacks when decoding is supported. Start with a short clip. Higher sampling rates can help with fast picking but take longer. Analysis replaces hand and strum tracks, not chord labels. Cancel keeps your previous work.
+3. Pause at a chord change. Enter a name and optionally six frets from low E to high e (`x02210` or `x 0 2 2 1 0` for Am). Use spaces for double-digit frets. Set a chord at the playhead, or click an existing chord and set it again to replace it. Delete active removes the current chord. Add up/down events or delete the nearest strum.
+4. Use **Move fingertips** to drag a marker on a tracked sample, or **Swap hands** to correct reversed roles for the whole clip. Hand outlines, targets and strum cues are separate from the landmarks. **Undo** reverses recent changes.
+5. **Save JSON** downloads a companion file, not a video. Keep it with the recording. Reloading the page discards in-memory edits. To export a movie, use the [offline tools](tools/README.md).
+
+**Limits:** Hand and strum detections are estimates. Occlusion, motion blur and missed frames can cause errors. The software does not infer individual string contact, pitches, chord names or songs automatically. Chords come from your labels or imported annotations. The browser uses an approximate stationary ruler; the offline extractor can track the calibrated neck with optical flow.
+
+## Annotation format and offline tools
+
+All components use [`guitarvis/1`](schema/annotations.schema.json). Times are seconds from video start, in strictly increasing order per array. Use timestamps, not sample numbers, for synchronization. Coordinates are `[x, y]` pixels in the original displayed frame, top-left origin, before any mirroring or CSS scaling. Each hand is `null` or has 21 `xy` points in MediaPipe order (wrist 0; tips 4, 8, 12, 16, 20), with optional `outline` polygons. `neck` uses `nut` and `twelfth` center points; per-frame calibration overrides the global one. Optional `targets` give exact overlay positions. `frets` uses -1 for muted and 0 for open. See the [synthetic example](examples/example.json). The player can also import `guitar-tracks/1` and export the fields used by Guitarvis as v1.
+
+The [Python tools](tools/README.md) run independently of the browser. They extract a track file from video, optionally take a chord list, and render either a guide or a multi-panel comic with the soundtrack. They require FFmpeg and additional Python packages. Keep personal recordings, annotations and renders under `local/`, outside the website and ignored by Git. Never put private files in `web/` — its contents are published.
+
+## TODO
+
+- [ ] Reuse the live and playback effects for offline export. Render each frame in headless Chromium with the shared JavaScript, Canvas and WebGL code, then pipe the frames to FFmpeg and include the original soundtrack.
+
+## Tests
+
+`python smoke.py` runs headless Chrome or Edge against both the site root and a project subpath. It uses generated video and simulated devices, never the physical camera or mic. To exercise a short local MP4 and its annotations instead, run `python smoke.py --video local/take.mp4 --tracks local/take.json`. Use `--browser` to specify the browser executable. See [offline tests](tools/README.md) for the Python pipeline.
 
 ## GitHub Pages
 
-In **Settings → Pages**, choose **GitHub Actions**. Once the workflow is on the default branch, open **Actions → Publish Guitarvis to Pages → Run workflow**. This is a manual deployment, not a push trigger. It fetches the verified assets and publishes only the contents of `web/`. The Python server is for local development only.
-
-The app uses relative paths. It works at a project URL such as `/guitarvis/` and at `/` on a custom domain configured for this repository. Set the custom domain in Pages settings, configure DNS following [GitHub's guide](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site), and enable **Enforce HTTPS** once the certificate is ready. Camera and microphone access require a secure context.
-
-## Development
-
-- `web/app.js`: camera and mic controls, frame scheduling and Canvas 2D animation.
-- `web/tracker.js`: MediaPipe hand tracking in a Web Worker, one frame at a time.
-- `web/signal.js`: picking motion, audio attacks, timing, fret projection and chord-shape matching.
-- `serve.py`: first-run asset preparation and a local static server.
-
-Run `python smoke.py` to check the signal logic, start the hand model in a headless browser and exercise the controls using synthetic inputs. Use `--browser` to supply a Chromium executable. This tests integration, not tracking accuracy on a real guitar.
-
-Strum detection is approximate. Occlusion, motion blur and low frame rates can cause missed or extra bursts. The app doesn't recognize songs.
+Select **GitHub Actions** in Settings → Pages, then run **Publish Guitarvis to Pages** from the Actions tab. Deployment is manual. It downloads and verifies the model assets, then publishes the contents of `web/` only. No Python server runs on Pages. Relative URLs work under a project subpath or at the root of a custom domain. Follow [GitHub's custom domain instructions](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site) and enable HTTPS for camera and microphone access.
