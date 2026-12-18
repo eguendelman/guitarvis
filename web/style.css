@@ -1,0 +1,293 @@
+:root {
+  color-scheme: dark;
+  --mint: #8ff6d1;
+  --muted: #a4acbf;
+  --line: #303543;
+  --orange: #ffae72;
+  font:
+    15px/1.45 system-ui,
+    sans-serif;
+  color: #f5f7ff;
+  background: #0b0d14;
+}
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+body {
+  width: min(1360px, 94%);
+  margin: 0 auto;
+}
+header,
+footer,
+.row,
+.bar,
+.brand,
+.controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+header {
+  padding: 26px 0;
+}
+.brand {
+  font-weight: 700;
+  font-size: 22px;
+  letter-spacing: -0.9px;
+}
+svg,
+#status,
+#guess {
+  color: var(--mint);
+}
+.label {
+  font:
+    600 12px/1.4 ui-monospace,
+    monospace;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 326px;
+  gap: 22px;
+}
+#stage,
+.card {
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  overflow: hidden;
+  background: #141722;
+}
+#stage {
+  position: relative;
+  aspect-ratio: 16/9;
+  background: radial-gradient(ellipse at 80% 50%, #23464a, transparent 52%),
+    linear-gradient(135deg, #181b2f, #101521);
+}
+video,
+#overlay {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+video {
+  transform: scaleX(-1);
+}
+#intro {
+  position: absolute;
+  left: 7%;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+#intro .label {
+  color: var(--mint);
+}
+h1 {
+  margin: 10px 0 14px;
+  font-size: clamp(30px, 4.3vw, 68px);
+  letter-spacing: -0.065em;
+  line-height: 1.08;
+}
+p {
+  color: var(--muted);
+  margin: 12px 0;
+  font-size: 14px;
+}
+#intro p {
+  font-size: clamp(13px, 1.28vw, 18px);
+  color: #d0d6e8;
+}
+.bar {
+  min-height: 52px;
+  color: var(--muted);
+  font-size: 14px;
+  padding: 6px 2px;
+}
+#hands {
+  white-space: nowrap;
+}
+.controls {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+button,
+select,
+input {
+  font: inherit;
+  color: inherit;
+  background: #252a38;
+  border-radius: 12px;
+  border: 1px solid #3d4456;
+  padding: 10px 14px;
+  max-width: 100%;
+}
+button,
+select,
+input[type='checkbox'] {
+  cursor: pointer;
+}
+button {
+  font-weight: 600;
+}
+button:not(:disabled):hover {
+  filter: brightness(1.16);
+}
+:focus-visible {
+  outline: 3px solid var(--orange);
+  outline-offset: 3px;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.primary {
+  color: #09131a;
+  background: var(--mint);
+  border-color: transparent;
+  min-width: 150px;
+}
+.active {
+  color: #22170d;
+  background: var(--orange);
+  border-color: transparent;
+}
+#sound,
+small,
+footer,
+.note,
+#hit {
+  color: var(--muted);
+  font-size: 13px;
+}
+#sound {
+  flex: 1;
+  min-width: 125px;
+}
+aside {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.card {
+  padding: 22px;
+}
+.row {
+  font-size: 14px;
+}
+.row + .row {
+  margin-top: 12px;
+}
+strong {
+  font-size: 48px;
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: -0.05em;
+  font-variant-numeric: tabular-nums;
+}
+#strings {
+  display: block;
+  width: 100%;
+  margin: 12px 0 18px;
+}
+#mode,
+#hit {
+  color: var(--orange);
+}
+select {
+  font-size: 13px;
+  padding: 7px;
+}
+input[type='checkbox'] {
+  accent-color: var(--mint);
+  height: 18px;
+  width: 18px;
+}
+#tips {
+  display: flex;
+  justify-content: space-between;
+  text-align: center;
+  margin: 20px 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+#tips b {
+  display: block;
+  font:
+    22px/1.6 ui-monospace,
+    monospace;
+  color: var(--orange);
+}
+#name {
+  min-width: 70px;
+  flex: 1;
+}
+footer {
+  border-top: 1px solid var(--line);
+  margin: 24px 0;
+  padding-top: 14px;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+summary {
+  cursor: pointer;
+}
+pre {
+  white-space: pre-wrap;
+  max-width: 80vw;
+  font-size: 12px;
+}
+@media (max-width: 900px) {
+  main {
+    grid-template-columns: 1fr;
+  }
+  aside {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  #intro p {
+    max-width: 65%;
+  }
+}
+@media (max-width: 620px) {
+  aside {
+    grid-template-columns: 1fr;
+  }
+  header {
+    padding: 16px 0;
+  }
+  #intro .label {
+    font-size: 10px;
+  }
+  #intro p {
+    max-width: 67%;
+    font-size: 12px;
+  }
+  #intro {
+    left: 5%;
+  }
+  .bar {
+    font-size: 12px;
+  }
+  .card {
+    padding: 16px;
+  }
+  #sound {
+    flex-basis: 100%;
+  }
+  .brand {
+    font-size: 19px;
+  }
+  header > .label {
+    font-size: 10px;
+  }
+}

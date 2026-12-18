@@ -1,0 +1,541 @@
+import { Attack, Fusion, Stroke, neck, shapeMatch } from './signal.js';
+
+const $ = (id) => document.getElementById(id);
+const video = document.querySelector('video');
+const canvas = $('overlay'),
+  ctx = canvas.getContext('2d');
+const strings = $('strings').getContext('2d');
+const mint = '#8ff6d1',
+  peach = '#ffae72';
+const fingers = [4, 8, 12, 16, 20];
+let camera = null,
+  mic = null,
+  worker = null,
+  stream = null,
+  frameId;
+let stroke = new Stroke(),
+  fusion = new Fusion(),
+  count = 0,
+  burst = null,
+  trail = [];
+let picks = null,
+  frets = null,
+  measured = -Infinity,
+  axis = null,
+  marking = false,
+  nut = null,
+  pose = null;
+const shapes = new Map();
+const defaultGuide = $('guide').textContent;
+const distance = (p, q) => Math.hypot(p.x - q.x, p.y - q.y);
+function line(c, a, b, color, width = 2) {
+  c.strokeStyle = color;
+  c.lineWidth = width;
+  c.beginPath();
+  c.moveTo(a.x, a.y);
+  c.lineTo(b.x, b.y);
+  c.stroke();
+}
+function circle(p, r, color, solid = true) {
+  ctx.beginPath();
+  ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+  if (solid) {
+    ctx.fillStyle = color;
+    ctx.fill();
+  } else {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+  }
+}
+function idle() {
+  canvas.width = 1280;
+  canvas.height = 720;
+  $('stage').style.aspectRatio = '16/9';
+  const center = { x: 1010, y: 355 };
+  for (let i = 0; i < 13; i++) {
+    ctx.globalAlpha = 0.8 - i * 0.052;
+    circle(center, 124 + i * i * 1.6, i % 3 ? mint : peach, false);
+  }
+  ctx.globalAlpha = 1;
+  circle(center, 118, '#0c1220');
+  for (let i = 0; i < 6; i++) {
+    const y = 295 + 24 * i;
+    line(
+      ctx,
+      { x: 783, y: y + 110 },
+      { x: 1290, y: y - 134 },
+      i < 3 ? peach : mint,
+      5 - i * 0.6,
+    );
+  }
+  drawStrings(Infinity);
+}
+function drawStrings(age) {
+  strings.clearRect(0, 0, 600, 112);
+  const amplitude =
+    age < 780 ? 13 * Math.exp(-age / 240) * Math.sin(age * 0.052) : 0;
+  for (let i = 0; i < 6; i++) {
+    const y = 10 + i * 18;
+    strings.beginPath();
+    strings.moveTo(0, y);
+    const k = amplitude * Math.cos(i * 0.75);
+    strings.bezierCurveTo(180, y + 3 * k, 420, y - k, 600, y);
+    strings.strokeStyle = i < 3 ? peach : mint;
+    strings.lineWidth = 4 - i * 0.5;
+    strings.stroke();
+  }
+}
+function drawHand(hand, color) {
+  if (!hand) return;
+  const scale = canvas.width / 960;
+  ctx.lineCap = 'round';
+  ctx.globalAlpha = 0.74;
+  for (const end of fingers) {
+    for (let j = end - 2; j <= end; j++)
+      line(ctx, hand[j - 1], hand[j], color, 2 * scale);
+    const start = end - 3;
+    line(
+      ctx,
+      hand[start === 1 || start === 5 ? 0 : start - 4],
+      hand[start],
+      color,
+      2 * scale,
+    );
+  }
+  line(ctx, hand[17], hand[0], color, 2 * scale);
+  ctx.globalAlpha = 1;
+  for (const index of fingers) {
+    circle(hand[index], 6 * scale, '#101720');
+    circle(hand[index], 4 * scale, color);
+  }
+}
+function drawBurst(now) {
+  if (!burst) return;
+  const age = Math.max(0, now - burst.time);
+  drawStrings(age);
+  if (age > 800) {
+    burst = null;
+    $('hit').textContent = 'Ready';
+    return;
+  }
+  const { p, dir, match, speed } = burst;
+  const u = 1 - Math.exp(-age / 180),
+    radius = p.size * (1.5 + Math.min(speed * 0.1, 1.5));
+  ctx.save();
+  ctx.globalAlpha = (1 - age / 800) ** 2;
+  ctx.translate(p.x, p.y);
+  ctx.shadowColor = mint;
+  ctx.shadowBlur = 6;
+  circle({ x: 0, y: 0 }, radius * u, match ? peach : mint, false);
+  ctx.shadowBlur = 0;
+  for (let i = 0; i < 26; i++) {
+    const a = i * 2.4,
+      r = radius * u * (0.6 + (i % 5) * 0.18);
+    const x = Math.cos(a) * r,
+      y = Math.sin(a) * r + dir * radius * u * 0.47;
+    line(
+      ctx,
+      { x: x * 0.75, y: y * 0.75 },
+      { x, y },
+      i % 2 ? mint : peach,
+      2 + (i % 4),
+    );
+  }
+  ctx.restore();
+}
+function drawRuler() {
+  if (nut) circle(nut, 7, peach);
+  if (!axis) return;
+  const a = axis.point(0),
+    b = axis.point(12);
+  const dx = (b.y - a.y) * 0.1,
+    dy = (a.x - b.x) * 0.1;
+  ctx.font = `bold ${Math.max(14, canvas.width / 62)}px system-ui`;
+  ctx.textAlign = 'center';
+  for (let i = 0; i <= 12; i++) {
+    const { x, y } = axis.point(i);
+    line(
+      ctx,
+      { x: x - dx, y: y - dy },
+      { x: x + dx, y: y + dy },
+      '#ffdbb588',
+      i ? 1 : 3,
+    );
+    if ([3, 5, 7, 9, 12].includes(i)) {
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = '#202332';
+      ctx.fillStyle = peach;
+      ctx.strokeText(i, x + dx * 1.4, y + dy * 1.4);
+      ctx.fillText(i, x + dx * 1.4, y + dy * 1.4);
+    }
+  }
+}
+let lesson = null;
+function cancelLesson() {
+  clearInterval(lesson);
+  lesson = null;
+  $('save').textContent = 'Save in 4s';
+}
+function resetNeck() {
+  cancelLesson();
+  nut = null;
+  axis = null;
+  marking = false;
+  pose = null;
+  shapes.clear();
+  $('mark').textContent = 'Mark neck';
+  $('guide').textContent = defaultGuide;
+  $('clear').hidden = true;
+  $('calibrated').hidden = true;
+  $('name').value = '';
+  $('learned').textContent = 'No shapes yet';
+  canvas.style.cursor = '';
+}
+$('clear').onclick = resetNeck;
+$('mark').onclick = () => {
+  resetNeck();
+  marking = true;
+  $('clear').hidden = false;
+  canvas.style.cursor = 'crosshair';
+  $('guide').textContent =
+    '1 / 2 · Click the center of the nut, where the strings meet the headstock.';
+};
+canvas.onclick = (e) => {
+  if (!marking) return;
+  const rect = canvas.getBoundingClientRect();
+  const p = {
+    x: ((e.clientX - rect.left) * canvas.width) / rect.width,
+    y: ((e.clientY - rect.top) * canvas.height) / rect.height,
+  };
+  if (!nut) {
+    nut = p;
+    $('guide').textContent =
+      '2 / 2 · Click the center of the 12th fret wire, often marked with two dots.';
+    return;
+  }
+  if (distance(p, nut) < canvas.width * 0.12) {
+    $('guide').textContent = 'Too close to the nut. Try the 12th fret again.';
+    return;
+  }
+  axis = neck(nut, p);
+  marking = false;
+  canvas.style.cursor = '';
+  $('mark').textContent = 'Recalibrate';
+  $('guide').textContent =
+    'Approximate fingertips, frets 1–12. Recalibrating clears shapes. Reset if the guitar moves.';
+  $('calibrated').hidden = false;
+  resetMotion();
+  updateNeck();
+};
+function updateNeck() {
+  if (!axis) return;
+  const tips = fingers
+    .slice(1)
+    .map((i) => (frets ? axis.project(frets[i]) : null));
+  document.querySelectorAll('#tips b').forEach((el, i) => {
+    el.textContent = tips[i]?.fret ?? '–';
+  });
+  pose =
+    tips.filter((p) => p?.fret).length >= 2 &&
+    tips.every((p) => Math.abs(p.v) < 0.24)
+      ? tips
+      : null;
+  $('save').disabled = !!lesson;
+  $('guess').textContent = shapeMatch(shapes, pose) ?? '—';
+}
+document.querySelector('form').onsubmit = (e) => {
+  e.preventDefault();
+  const name = $('name').value.trim();
+  if (!name || lesson || !axis) return;
+  let remaining = 4;
+  $('save').disabled = true;
+  $('learned').textContent = `Hold ${name} · ${remaining}s`;
+  lesson = setInterval(() => {
+    remaining--;
+    if (remaining) {
+      $('learned').textContent = `Hold ${name} · ${remaining}s`;
+      return;
+    }
+    cancelLesson();
+    $('save').disabled = false;
+    if (!pose || performance.now() - measured > 270) {
+      $('learned').textContent = 'No clear fingertips on the neck. Try again.';
+      return;
+    }
+    shapes.set(name, pose);
+    $('name').value = '';
+    $('learned').textContent =
+      'Saved: ' + Array.from(shapes.keys()).join(' · ');
+  }, 1000);
+};
+function resetMotion() {
+  stroke = new Stroke();
+  fusion = new Fusion();
+  picks = frets = null;
+  trail = [];
+  burst = null;
+  drawStrings(Infinity);
+  $('hit').textContent = 'Waiting for motion';
+}
+$('side').onchange = () => {
+  resetMotion();
+  updateNeck();
+};
+function receive(hands, time) {
+  measured = time;
+  const right = $('side').value === 'right';
+  const ordered = hands
+    .map((hand) =>
+      hand.map((p) => ({
+        x: (1 - p.x) * canvas.width,
+        y: p.y * canvas.height,
+      })),
+    )
+    .sort((a, b) => (right ? 1 : -1) * (b[9].x - a[9].x));
+  if (ordered.length === 1 && ordered[0][9].x > canvas.width / 2 !== right)
+    ordered.unshift(null);
+  [picks, frets] = ordered;
+  $('hands').textContent =
+    hands.length === 2
+      ? 'Both hands'
+      : picks
+        ? 'Picking hand'
+        : frets
+          ? 'Fretting hand'
+          : 'No hands';
+  updateNeck();
+  if (!picks) {
+    if (time - stroke.t > 160) trail = [];
+    return;
+  }
+  const p = {
+    x: (picks[4].x + picks[8].x + picks[5].x) / 3,
+    y: (picks[4].y + picks[8].y + picks[5].y) / 3,
+    size: Math.max(
+      distance(picks[0], picks[9]),
+      distance(picks[5], picks[17]),
+      canvas.width * 0.035,
+    ),
+  };
+  p.v = axis ? axis.project(p).v * axis.length : p.y;
+  if (axis && axis.point(12).x < nut.x) p.v *= -1;
+  trail.push({ p, time });
+  const motion = stroke.update(p, time, !!mic?.attack);
+  trigger(performance.now(), motion);
+}
+function trigger(now, motion) {
+  const event = fusion.update(now, motion, !!mic?.attack);
+  if (!event) return;
+  burst = { ...event, time: now };
+  $('count').textContent = ++count;
+  $('hit').textContent =
+    (event.dir > 0 ? '↓ Down' : '↑ Up') +
+    (event.match ? ' + sound' : ' · motion');
+}
+function paint(now) {
+  if (mic?.attack?.sample(now)) fusion.attack(now);
+  trigger(now, null);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  drawRuler();
+  if (now - measured < 270) {
+    drawHand(picks, mint);
+    drawHand(frets, peach);
+  } else if (frets || picks) {
+    picks = frets = null;
+    updateNeck();
+    $('hands').textContent = 'Searching…';
+  }
+  trail = trail.filter((t) => now - t.time < 245);
+  if ($('trails').checked) {
+    for (let i = 1; i < trail.length; i++) {
+      ctx.globalAlpha = (i / trail.length) * 0.65;
+      line(ctx, trail[i - 1].p, trail[i].p, mint, (i / trail.length) * 12);
+    }
+    ctx.globalAlpha = 1;
+  }
+  drawBurst(now);
+  frameId = requestAnimationFrame(paint);
+}
+function release(s) {
+  s?.getTracks().forEach((t) => t.stop());
+}
+function stopMic(note = 'Optional · listens for attacks') {
+  const old = mic;
+  mic = null;
+  release(old?.stream);
+  old?.source?.disconnect();
+  old?.context?.close();
+  fusion = new Fusion();
+  $('mic').textContent = 'Enable mic';
+  $('mic').classList.remove('active');
+  $('mode').textContent = 'Motion';
+  $('sound').textContent = note;
+}
+$('mic').onclick = async () => {
+  if (mic) {
+    stopMic();
+    return;
+  }
+  if (!stream) return;
+  const session = {};
+  mic = session;
+  $('mic').textContent = 'Cancel mic';
+  $('sound').textContent = 'Requesting microphone…';
+  try {
+    session.context = new AudioContext();
+    await session.context.resume();
+    if (session !== mic) return;
+    const audio = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        echoCancellation: false,
+        autoGainControl: false,
+        noiseSuppression: false,
+      },
+      video: false,
+    });
+    if (session !== mic) {
+      release(audio);
+      return;
+    }
+    session.stream = audio;
+    audio.getAudioTracks()[0].onended = () => {
+      if (session === mic) stopMic('Mic disconnected · motion only');
+    };
+    const source = session.context.createMediaStreamSource(audio);
+    session.source = source;
+    const analyser = session.context.createAnalyser();
+    source.connect(analyser);
+    session.attack = new Attack(analyser, session.context.sampleRate);
+    $('mic').textContent = 'Stop mic';
+    $('mic').classList.add('active');
+    $('mode').textContent = 'Motion + mic';
+    $('sound').textContent = 'Mic on · local only';
+  } catch {
+    if (session === mic) stopMic('Mic unavailable · motion only');
+  }
+};
+function stop(note = 'Camera off') {
+  camera = null;
+  release(stream);
+  stream = null;
+  video.srcObject = null;
+  stopMic();
+  worker?.terminate();
+  worker = null;
+  cancelAnimationFrame(frameId);
+  resetMotion();
+  resetNeck();
+  idle();
+  $('mic').disabled = $('mark').disabled = true;
+  $('camera').textContent = 'Start camera';
+  $('camera').classList.remove('active');
+  $('intro').hidden = false;
+  $('status').textContent = note;
+  $('hands').textContent = 'Mirrored view';
+}
+function reportError(error) {
+  console.error(error);
+  stop('Tracker unavailable. Try desktop Chrome with WebGL 2 enabled.');
+}
+async function sendFrame(session) {
+  if (camera !== session || !stream) return;
+  try {
+    const time = performance.now();
+    const frame = await createImageBitmap(video);
+    if (camera !== session) {
+      frame.close();
+      return;
+    }
+    worker.postMessage({ frame, time }, [frame]);
+  } catch (error) {
+    if (camera === session) reportError(error);
+  }
+}
+async function openCamera(session) {
+  $('status').textContent = 'Waiting for camera permission…';
+  try {
+    const input = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: {
+        width: { ideal: 1280 },
+        height: { ideal: 720 },
+        facingMode: 'user',
+      },
+    });
+    if (camera !== session) {
+      release(input);
+      return;
+    }
+    stream = input;
+    input.getVideoTracks()[0].onended = () => {
+      if (session === camera) stop('Camera disconnected');
+    };
+    video.srcObject = input;
+    await video.play();
+    if (camera !== session) return;
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    $('stage').style.aspectRatio = `${canvas.width}/${canvas.height}`;
+    $('intro').hidden = true;
+    $('status').textContent = 'Camera on · mirrored';
+    $('hands').textContent = 'Searching…';
+    $('camera').textContent = 'Stop camera';
+    $('mic').disabled = $('mark').disabled = false;
+    count = 0;
+    $('count').textContent = '0';
+    frameId = requestAnimationFrame(paint);
+    sendFrame(session);
+  } catch {
+    if (camera === session)
+      stop('Camera unavailable. Check permission and try again.');
+  }
+}
+$('camera').onclick = () => {
+  if (camera) {
+    stop();
+    return;
+  }
+  const session = {};
+  camera = session;
+  $('status').textContent = 'Preparing local hand tracking…';
+  $('camera').textContent = 'Cancel';
+  $('camera').classList.add('active');
+  try {
+    worker = new Worker('./tracker.js');
+    worker.onerror = (e) => {
+      if (camera === session) reportError(e.message);
+    };
+    worker.onmessage = ({ data }) => {
+      if (camera !== session) return;
+      if (data.error) {
+        reportError(data.error);
+        return;
+      }
+      if (data.ready) {
+        openCamera(session);
+        return;
+      }
+      receive(data.hands, data.time);
+      video.requestVideoFrameCallback(() => sendFrame(session));
+    };
+    worker.postMessage({ init: true });
+  } catch (error) {
+    reportError(error);
+  }
+};
+window.addEventListener('pagehide', () => stop());
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && camera) stop('Stopped while tab was hidden');
+});
+idle();
+if (
+  navigator.mediaDevices?.getUserMedia &&
+  video.requestVideoFrameCallback &&
+  window.isSecureContext
+) {
+  $('camera').disabled = false;
+} else {
+  $('status').textContent =
+    'Open this page directly in desktop Chrome over HTTPS.';
+}

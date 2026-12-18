@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Guitarvis · Live guitar effects</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="./style.css">
+    <script type="module" src="./app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <svg aria-hidden="true" width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round">
+          <path d="M3 13v6m6-12v18M16 3v26m7-20v14m6-11v8"/>
+        </svg>
+        Guitarvis
+      </div>
+      <span class="label">Guitar mirror</span>
+    </header>
+    <main>
+      <section class="monitor" aria-label="Live guitar view">
+        <div id="stage">
+          <video muted playsinline></video>
+          <canvas id="overlay"></canvas>
+          <div id="intro">
+            <span class="label">Live strum visualizer</span>
+            <h1>Play in color.</h1>
+            <p>Frame both hands and your guitar.<br>Strum to send a ripple across the strings.</p>
+          </div>
+        </div>
+        <div class="bar">
+          <span id="status" role="status">Camera off</span>
+          <span id="hands">Mirrored view</span>
+        </div>
+        <div class="controls">
+          <button id="camera" class="primary" disabled>Start camera</button>
+          <button id="mic" disabled>Enable mic</button>
+          <span id="sound">Optional · listens for attacks</span>
+        </div>
+        <p class="note">Processed on this device. No recording or uploads. Stopping the camera also stops the mic.</p>
+      </section>
+      <aside>
+        <section class="card" aria-label="Strum effects">
+          <div class="row"><span class="label">Strums</span><span class="label" id="mode">Motion</span></div>
+          <div class="row"><strong id="count">0</strong><span id="hit">Waiting for motion</span></div>
+          <canvas width="600" height="112" id="strings" aria-hidden="true"></canvas>
+          <label class="row">Picking hand
+            <select id="side"><option value="right">Screen right</option><option value="left">Screen left</option></select>
+          </label>
+          <label class="row">Picking trail<input type="checkbox" id="trails" checked></label>
+        </section>
+        <section class="card" aria-label="Neck calibration">
+          <div class="row"><span class="label">Fret estimates</span><small>Experimental</small></div>
+          <p id="guide">Hold the neck steady and nearly parallel to the camera. Mark the nut and the 12th fret to estimate finger positions.</p>
+          <div class="controls"><button id="mark" disabled>Mark neck</button><button id="clear" hidden>Reset</button></div>
+          <div id="calibrated" hidden>
+            <div id="tips"><span>Index<b>–</b></span><span>Middle<b>–</b></span><span>Ring<b>–</b></span><span>Pinky<b>–</b></span></div>
+            <div class="row"><span>Shape guess</span><b id="guess">—</b></div>
+            <p>Teach two or more distinct shapes. Enter a name and hold the chord through the countdown. Only finger positions are compared, not notes or string contact.</p>
+            <form class="controls">
+              <input id="name" maxlength="12" aria-label="Shape name" placeholder="e.g. Am" required>
+              <button id="save" disabled>Save in 4s</button>
+            </form>
+            <p id="learned" role="status">No shapes yet</p>
+          </div>
+        </section>
+      </aside>
+    </main>
+    <footer>
+      <span>Use a recent desktop Chrome or Edge with WebGL 2.</span>
+      <span>Hand tracking by Google MediaPipe · <a href="https://www.apache.org/licenses/LICENSE-2.0" target="_blank" rel="noreferrer">Apache 2.0</a></span>
+    </footer>
+  </body>
+</html>

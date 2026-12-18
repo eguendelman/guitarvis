@@ -1,0 +1,22 @@
+# Downloaded on first launch
+/web/vendor/
+/node_modules/
+/dist/
+__pycache__/
+*.py[cod]
+.venv/
+.env
+.env.*
+.DS_Store
+Thumbs.db
+*.log
+# Local test recordings and tracking data
+*.mp4
+*.webm
+*.y4m
+*.wav
+*.mov
+*.task
+*.wasm
+*.jsonl
+/recordings/
