@@ -10,7 +10,8 @@ a{color:inherit;text-decoration:none}
 .logo::before{content:'';display:block;width:30px;height:30px;background:var(--green);clip-path:polygon(0% 40%,10% 40%,10% 62%,0% 62%,0% 40%,21% 40%,21% 18%,31% 18%,31% 82%,21% 82%,21% 40%,44% 40%,44% 0%,54% 0%,54% 100%,44% 100%,44% 40%,67% 40%,67% 19%,77% 19%,77% 80%,67% 80%,67% 40%,89% 40%,89% 32%,100% 32%,100% 66%,89% 66%,89% 40%)}
 nav a{padding:7px 14px;border-radius:30px;color:var(--dim);font-weight:600}
 nav a:hover,nav a[aria-current]{color:var(--green);background:#18312f}
-footer{color:#979eb3;font-size:13px;border-top:1px solid var(--line);margin:28px 0 0;padding:18px 0 28px}
+footer{color:#979eb3;font-size:13px;border-top:1px solid var(--line);margin:28px 0 0;padding:18px 0 28px;justify-content:space-between;flex-wrap:wrap}
+footer a{color:var(--dim);text-decoration:underline;text-underline-offset:3px}footer a:hover{color:var(--green)}
 button,input,select,.primary{font:inherit;border-radius:10px;border:1px solid #394052;color:inherit;max-width:100%;padding:9px 13px;background:#222737;accent-color:var(--green)}
 button,select,.primary,input[type=range]{cursor:pointer}
 button,.primary{font-weight:620;line-height:1.25;font-size:14px}

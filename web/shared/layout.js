@@ -85,4 +85,4 @@ export const layout = `
   </section>
   <div id="message" role="status"></div>
 </main>
-<footer>Space to play · ← → to step · processing stays on this device</footer>`;
+<footer><span>Space to play · ← → to step · processing stays on this device</span><a href="https://github.com/eguendelman/guitarvis" target="_blank" rel="noreferrer">GitHub</a></footer>`;
