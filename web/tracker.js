@@ -10,12 +10,17 @@ async function initialize() {
   const { HandLandmarker } = await import(
     `${TASKS_VISION_CDN}/vision_bundle.mjs`
   );
+  // MediaPipe's internal Safari UA check misidentifies iOS/iPadOS Chrome (CriOS)
+  // and tries document.createElement('canvas') inside the worker unless canvas is passed.
+  const canvas =
+    typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(1, 1) : undefined;
   return HandLandmarker.createFromOptions(
     {
       wasmLoaderPath: `${TASKS_VISION_CDN}/wasm/vision_wasm_internal.js`,
       wasmBinaryPath: `${TASKS_VISION_CDN}/wasm/vision_wasm_internal.wasm`,
     },
     {
+      ...(canvas ? { canvas } : {}),
       baseOptions: {
         modelAssetPath: MODEL_URL,
         delegate: 'CPU',

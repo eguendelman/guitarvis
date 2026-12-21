@@ -466,6 +466,17 @@ $('mic').onclick = async () => {
     if (session === mic) stopMic('Mic unavailable · motion only');
   }
 };
+const TASKS_VISION_CDN =
+  'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22-rc.20250304';
+const MODEL_URL =
+  'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+
+let localTracker = null;
+
+function nextFrame(fn) {
+  if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(fn);
+  else requestAnimationFrame(fn);
+}
 function stop(note = 'Camera off') {
   camera = null;
   release(stream);
@@ -474,6 +485,8 @@ function stop(note = 'Camera off') {
   stopMic();
   worker?.terminate();
   worker = null;
+  localTracker?.close?.();
+  localTracker = null;
   cancelAnimationFrame(frameId);
   effects?.destroy();
   effects = null;
@@ -489,20 +502,117 @@ function stop(note = 'Camera off') {
 }
 function reportError(error) {
   console.error(error);
-  stop('Tracker unavailable. Try desktop Chrome with WebGL 2 enabled.');
+  const detail = error?.message || String(error || '');
+  stop(
+    detail
+      ? `Tracker unavailable (${detail}).`
+      : 'Tracker unavailable. Try a recent Chrome, Edge, or Safari with WebGL 2.',
+  );
 }
 async function sendFrame(session) {
-  if (camera !== session || !stream) return;
+  if (camera !== session || !stream || !session.ready) return;
+  if (video.readyState < 2 || !video.videoWidth) {
+    nextFrame(() => sendFrame(session));
+    return;
+  }
   try {
-    const time = performance.now();
+    const time = Math.max(performance.now(), session.lastTime + 1);
+    session.lastTime = time;
+    if (localTracker) {
+      const { landmarks } = localTracker.detectForVideo(video, time);
+      if (camera !== session) return;
+      receive(landmarks, time);
+      nextFrame(() => sendFrame(session));
+      return;
+    }
     const frame = await createImageBitmap(video);
-    if (camera !== session) {
+    if (camera !== session || !worker) {
       frame.close();
       return;
     }
     worker.postMessage({ frame, time }, [frame]);
   } catch (error) {
     if (camera === session) reportError(error);
+  }
+}
+function onTrackerReady(session) {
+  if (camera !== session) return;
+  session.ready = true;
+  if (stream) {
+    $('status').textContent = 'Camera on · mirrored';
+    if (!session.tracking) {
+      session.tracking = true;
+      sendFrame(session);
+    }
+  }
+}
+async function startMainThreadTracker(session) {
+  try {
+    const { HandLandmarker } = await import(
+      `${TASKS_VISION_CDN}/vision_bundle.mjs`
+    );
+    const tracker = await HandLandmarker.createFromOptions(
+      {
+        wasmLoaderPath: `${TASKS_VISION_CDN}/wasm/vision_wasm_internal.js`,
+        wasmBinaryPath: `${TASKS_VISION_CDN}/wasm/vision_wasm_internal.wasm`,
+      },
+      {
+        canvas: document.createElement('canvas'),
+        baseOptions: {
+          modelAssetPath: MODEL_URL,
+          delegate: 'CPU',
+        },
+        runningMode: 'VIDEO',
+        numHands: 2,
+        minHandDetectionConfidence: 0.38,
+        minHandPresenceConfidence: 0.38,
+        minTrackingConfidence: 0.42,
+      },
+    );
+    if (camera !== session) {
+      tracker.close?.();
+      return;
+    }
+    localTracker = tracker;
+    onTrackerReady(session);
+  } catch (error) {
+    if (camera === session) reportError(error);
+  }
+}
+function startTracker(session) {
+  let fellBack = false;
+  const fallback = (reason) => {
+    if (camera !== session || fellBack) return;
+    fellBack = true;
+    console.warn('Worker tracker failed, falling back to main thread:', reason);
+    worker?.terminate();
+    worker = null;
+    startMainThreadTracker(session);
+  };
+  try {
+    worker = new Worker(new URL('./tracker.js', import.meta.url));
+    worker.onerror = (e) => {
+      if (camera !== session) return;
+      if (!session.ready) fallback(e.message || e);
+      else reportError(e.message || e);
+    };
+    worker.onmessage = ({ data }) => {
+      if (camera !== session) return;
+      if (data.error) {
+        if (!session.ready) fallback(data.error);
+        else reportError(data.error);
+        return;
+      }
+      if (data.ready) {
+        onTrackerReady(session);
+        return;
+      }
+      receive(data.hands, data.time);
+      nextFrame(() => sendFrame(session));
+    };
+    worker.postMessage({ init: true });
+  } catch (error) {
+    fallback(error);
   }
 }
 async function openCamera(session) {
@@ -527,19 +637,27 @@ async function openCamera(session) {
     video.srcObject = input;
     await video.play();
     if (camera !== session) return;
-    sizeCameraView();
+    if (video.videoWidth && video.videoHeight) sizeCameraView();
     $('intro').hidden = true;
-    $('status').textContent = 'Camera on · mirrored';
+    $('status').textContent = session.ready
+      ? 'Camera on · mirrored'
+      : 'Camera on · preparing hand tracking…';
     $('hands').textContent = 'Searching…';
     $('camera').textContent = 'Stop camera';
     $('mic').disabled = $('mark').disabled = false;
     count = 0;
     $('count').textContent = '0';
     frameId = requestAnimationFrame(paint);
-    sendFrame(session);
-  } catch {
-    if (camera === session)
-      stop('Camera unavailable. Check permission and try again.');
+    if (session.ready && !session.tracking) {
+      session.tracking = true;
+      sendFrame(session);
+    }
+  } catch (error) {
+    console.error(error);
+    if (camera === session) {
+      const reason = error?.name ? ` (${error.name})` : '';
+      stop(`Camera unavailable${reason}. Check permission and try again.`);
+    }
   }
 }
 $('camera').onclick = () => {
@@ -547,46 +665,23 @@ $('camera').onclick = () => {
     stop();
     return;
   }
-  const session = {};
+  const session = { ready: false, tracking: false, lastTime: 0 };
   camera = session;
-  $('status').textContent = 'Preparing local hand tracking…';
   $('camera').textContent = 'Cancel';
   $('camera').classList.add('active');
-  try {
-    worker = new Worker(new URL('./tracker.js', import.meta.url));
-    worker.onerror = (e) => {
-      if (camera === session) reportError(e.message);
-    };
-    worker.onmessage = ({ data }) => {
-      if (camera !== session) return;
-      if (data.error) {
-        reportError(data.error);
-        return;
-      }
-      if (data.ready) {
-        openCamera(session);
-        return;
-      }
-      receive(data.hands, data.time);
-      video.requestVideoFrameCallback(() => sendFrame(session));
-    };
-    worker.postMessage({ init: true });
-  } catch (error) {
-    reportError(error);
-  }
+  // Request camera inside the tap/click gesture (required by iOS/iPadOS WebKit)
+  // while initializing the hand tracker in parallel.
+  openCamera(session);
+  startTracker(session);
 };
 window.addEventListener('pagehide', () => stop());
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && camera) stop('Stopped while tab was hidden');
 });
 idle();
-if (
-  navigator.mediaDevices?.getUserMedia &&
-  video.requestVideoFrameCallback &&
-  window.isSecureContext
-) {
+if (navigator.mediaDevices?.getUserMedia && window.isSecureContext) {
   $('camera').disabled = false;
 } else {
   $('status').textContent =
-    'Open this page directly in desktop Chrome over HTTPS.';
+    'Open this page directly over HTTPS in a supported browser.';
 }
