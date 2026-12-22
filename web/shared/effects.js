@@ -240,7 +240,7 @@ export function createEffects(canvas) {
   const print = createPrint();
   let destroyed = false;
   return {
-    draw({ video, mode, time = 0, frame, chord, strum, history, mirror = false }) {
+    draw({ video, mode, time = 0, frame, chord, strum, history, mirror = false, frameKey = null }) {
       if (destroyed) return;
       if (video?.videoWidth && video.videoHeight) {
         if (canvas.width !== video.videoWidth) canvas.width = video.videoWidth;
@@ -256,7 +256,7 @@ export function createEffects(canvas) {
         const s = Math.min(width, height) / 720;
         ctx.lineJoin = ctx.lineCap = 'round';
         ctx.globalAlpha = 1;
-        if (comic) print.draw(ctx, video, mirror);
+        if (comic) print.draw(ctx, video, mirror, frameKey);
         else guide(ctx, frame, s);
         attack(ctx, frame, history || [], strum, time, s, comic);
         hands(ctx, frame, history || [], time, s, comic);

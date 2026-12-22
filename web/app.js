@@ -402,6 +402,7 @@ function paint(now) {
       },
       strum: burst && { t: burst.time / 1000, dir: burst.dir > 0 ? 'down' : 'up' },
       history: $('trails').checked ? history : [],
+      frameKey: camera?.videoSeq || null,
     });
     if (view === 'guide' && marking && nut) circle(nut, 7, peach);
   }
@@ -471,14 +472,55 @@ const TASKS_VISION_CDN =
 const MODEL_URL =
   'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
 
-let localTracker = null;
+const TRACKER_MAX_WIDTH = 640;
 
-function nextFrame(fn) {
-  if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(fn);
-  else requestAnimationFrame(fn);
+let localTracker = null;
+let videoFrameId = null;
+
+function formatCameraStatus(session, fps = null) {
+  const mode = session.delegate
+    ? `${session.delegate}${session.mainThread ? ' main' : ''}`
+    : 'mirrored';
+  return fps !== null
+    ? `Camera on · ${mode} · ${fps} fps`
+    : `Camera on · ${mode}`;
+}
+function recordTrackingFps(session, now) {
+  session.times.push(now);
+  while (session.times.length > 20 || (session.times.length > 2 && now - session.times[0] > 1500)) {
+    session.times.shift();
+  }
+  if (session.times.length >= 2 && now - session.lastStatusAt >= 400) {
+    const span = (session.times[session.times.length - 1] - session.times[0]) / 1000;
+    if (span > 0.05) {
+      const fps = Math.round((session.times.length - 1) / span);
+      $('status').textContent = formatCameraStatus(session, fps);
+      session.lastStatusAt = now;
+    }
+  }
+}
+function stopVideoWatch() {
+  if (videoFrameId == null) return;
+  if (video.cancelVideoFrameCallback) video.cancelVideoFrameCallback(videoFrameId);
+  else cancelAnimationFrame(videoFrameId);
+  videoFrameId = null;
+}
+function watchVideoFrames(session) {
+  if (camera !== session || !stream) return;
+  const onFrame = () => {
+    videoFrameId = null;
+    if (camera !== session || !stream) return;
+    session.videoSeq++;
+    maybeSendFrame(session);
+    watchVideoFrames(session);
+  };
+  videoFrameId = video.requestVideoFrameCallback
+    ? video.requestVideoFrameCallback(onFrame)
+    : requestAnimationFrame(onFrame);
 }
 function stop(note = 'Camera off') {
   camera = null;
+  stopVideoWatch();
   release(stream);
   stream = null;
   video.srcObject = null;
@@ -509,10 +551,36 @@ function reportError(error) {
       : 'Tracker unavailable. Try a recent Chrome, Edge, or Safari with WebGL 2.',
   );
 }
+async function captureFrame() {
+  if (video.videoWidth > TRACKER_MAX_WIDTH) {
+    const resizeWidth = TRACKER_MAX_WIDTH;
+    const resizeHeight = Math.max(
+      1,
+      Math.round((video.videoHeight * resizeWidth) / video.videoWidth),
+    );
+    try {
+      return await createImageBitmap(video, {
+        resizeWidth,
+        resizeHeight,
+        resizeQuality: 'low',
+      });
+    } catch {
+      // Fall back to full-resolution bitmap if resize options aren't supported.
+    }
+  }
+  return createImageBitmap(video);
+}
+function maybeSendFrame(session) {
+  if (camera !== session || !stream || !session.ready || session.busy) return;
+  if (video.readyState < 2 || !video.videoWidth) return;
+  if (session.videoSeq > 0 && session.processedSeq >= session.videoSeq) return;
+  session.busy = true;
+  session.processedSeq = session.videoSeq;
+  sendFrame(session);
+}
 async function sendFrame(session) {
-  if (camera !== session || !stream || !session.ready) return;
-  if (video.readyState < 2 || !video.videoWidth) {
-    nextFrame(() => sendFrame(session));
+  if (camera !== session || !stream || !session.ready) {
+    session.busy = false;
     return;
   }
   try {
@@ -521,60 +589,79 @@ async function sendFrame(session) {
     if (localTracker) {
       const { landmarks } = localTracker.detectForVideo(video, time);
       if (camera !== session) return;
+      recordTrackingFps(session, performance.now());
       receive(landmarks, time);
-      nextFrame(() => sendFrame(session));
+      session.busy = false;
+      if (session.videoSeq > session.processedSeq) {
+        requestAnimationFrame(() => maybeSendFrame(session));
+      }
       return;
     }
-    const frame = await createImageBitmap(video);
+    const frame = await captureFrame();
     if (camera !== session || !worker) {
       frame.close();
+      session.busy = false;
       return;
     }
     worker.postMessage({ frame, time }, [frame]);
   } catch (error) {
+    session.busy = false;
     if (camera === session) reportError(error);
   }
 }
-function onTrackerReady(session) {
+function onTrackerReady(session, delegate, mainThread = false) {
   if (camera !== session) return;
   session.ready = true;
+  session.delegate = delegate || 'CPU';
+  session.mainThread = mainThread;
   if (stream) {
-    $('status').textContent = 'Camera on · mirrored';
-    if (!session.tracking) {
-      session.tracking = true;
-      sendFrame(session);
-    }
+    $('status').textContent = formatCameraStatus(session);
+    maybeSendFrame(session);
   }
+}
+async function createMainThreadTracker(delegate) {
+  const { HandLandmarker } = await import(
+    `${TASKS_VISION_CDN}/vision_bundle.mjs`
+  );
+  return HandLandmarker.createFromOptions(
+    {
+      wasmLoaderPath: `${TASKS_VISION_CDN}/wasm/vision_wasm_internal.js`,
+      wasmBinaryPath: `${TASKS_VISION_CDN}/wasm/vision_wasm_internal.wasm`,
+    },
+    {
+      canvas: document.createElement('canvas'),
+      baseOptions: {
+        modelAssetPath: MODEL_URL,
+        delegate,
+      },
+      runningMode: 'VIDEO',
+      numHands: 2,
+      minHandDetectionConfidence: 0.38,
+      minHandPresenceConfidence: 0.38,
+      minTrackingConfidence: 0.42,
+    },
+  );
 }
 async function startMainThreadTracker(session) {
   try {
-    const { HandLandmarker } = await import(
-      `${TASKS_VISION_CDN}/vision_bundle.mjs`
-    );
-    const tracker = await HandLandmarker.createFromOptions(
-      {
-        wasmLoaderPath: `${TASKS_VISION_CDN}/wasm/vision_wasm_internal.js`,
-        wasmBinaryPath: `${TASKS_VISION_CDN}/wasm/vision_wasm_internal.wasm`,
-      },
-      {
-        canvas: document.createElement('canvas'),
-        baseOptions: {
-          modelAssetPath: MODEL_URL,
-          delegate: 'CPU',
-        },
-        runningMode: 'VIDEO',
-        numHands: 2,
-        minHandDetectionConfidence: 0.38,
-        minHandPresenceConfidence: 0.38,
-        minTrackingConfidence: 0.42,
-      },
-    );
+    let tracker = null;
+    let chosen = 'CPU';
+    for (const delegate of ['GPU', 'CPU']) {
+      try {
+        tracker = await createMainThreadTracker(delegate);
+        chosen = delegate;
+        break;
+      } catch (error) {
+        if (delegate === 'CPU') throw error;
+        console.warn('Main-thread GPU delegate unavailable, falling back to CPU:', error);
+      }
+    }
     if (camera !== session) {
-      tracker.close?.();
+      tracker?.close?.();
       return;
     }
     localTracker = tracker;
-    onTrackerReady(session);
+    onTrackerReady(session, chosen, true);
   } catch (error) {
     if (camera === session) reportError(error);
   }
@@ -604,11 +691,16 @@ function startTracker(session) {
         return;
       }
       if (data.ready) {
-        onTrackerReady(session);
+        onTrackerReady(session, data.delegate, false);
         return;
       }
+      if (data.delegate) session.delegate = data.delegate;
+      recordTrackingFps(session, performance.now());
       receive(data.hands, data.time);
-      nextFrame(() => sendFrame(session));
+      session.busy = false;
+      if (session.videoSeq > session.processedSeq) {
+        maybeSendFrame(session);
+      }
     };
     worker.postMessage({ init: true });
   } catch (error) {
@@ -640,7 +732,7 @@ async function openCamera(session) {
     if (video.videoWidth && video.videoHeight) sizeCameraView();
     $('intro').hidden = true;
     $('status').textContent = session.ready
-      ? 'Camera on · mirrored'
+      ? formatCameraStatus(session)
       : 'Camera on · preparing hand tracking…';
     $('hands').textContent = 'Searching…';
     $('camera').textContent = 'Stop camera';
@@ -648,10 +740,8 @@ async function openCamera(session) {
     count = 0;
     $('count').textContent = '0';
     frameId = requestAnimationFrame(paint);
-    if (session.ready && !session.tracking) {
-      session.tracking = true;
-      sendFrame(session);
-    }
+    watchVideoFrames(session);
+    maybeSendFrame(session);
   } catch (error) {
     console.error(error);
     if (camera === session) {
@@ -665,7 +755,17 @@ $('camera').onclick = () => {
     stop();
     return;
   }
-  const session = { ready: false, tracking: false, lastTime: 0 };
+  const session = {
+    ready: false,
+    busy: false,
+    delegate: '',
+    mainThread: false,
+    lastTime: 0,
+    videoSeq: 0,
+    processedSeq: 0,
+    times: [],
+    lastStatusAt: 0,
+  };
   camera = session;
   $('camera').textContent = 'Cancel';
   $('camera').classList.add('active');

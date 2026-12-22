@@ -73,6 +73,7 @@ function makePress() {
   const surface = document.createElement('canvas');
   const gl = surface.getContext('webgl', {
     alpha: false, antialias: false, depth: false, stencil: false,
+    preserveDrawingBuffer: true,
   });
   if (!gl) return null;
   const program = gl.createProgram();
@@ -112,20 +113,37 @@ function makePress() {
   const size = gl.getUniformLocation(program, 'size');
   const mirror = gl.getUniformLocation(program, 'mirror');
   const limit = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+  let lastSource = null, lastKey = null, lastW = 0, lastH = 0, lastFlip = null;
   return {
     destroy,
-    render(ctx, video, flipped) {
+    render(ctx, video, flipped, frameKey) {
       const { width, height } = ctx.canvas;
       if (gl.isContextLost() || Math.max(width, height) > limit) return false;
-      if (surface.width !== width || surface.height !== height) {
-        surface.width = width;
-        surface.height = height;
+      const source = video.currentSrc || video.srcObject || video;
+      const key = frameKey ?? (video.srcObject ? null : video.currentTime);
+      const stale =
+        key === null ||
+        source !== lastSource ||
+        key !== lastKey ||
+        width !== lastW ||
+        height !== lastH ||
+        flipped !== lastFlip;
+      if (stale) {
+        if (surface.width !== width || surface.height !== height) {
+          surface.width = width;
+          surface.height = height;
+        }
+        gl.viewport(0, 0, width, height);
+        gl.uniform2f(size, width, height);
+        gl.uniform1i(mirror, flipped ? 1 : 0);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, video);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        lastSource = source;
+        lastKey = key;
+        lastW = width;
+        lastH = height;
+        lastFlip = flipped;
       }
-      gl.viewport(0, 0, width, height);
-      gl.uniform2f(size, width, height);
-      gl.uniform1i(mirror, flipped ? 1 : 0);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, video);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
       ctx.drawImage(surface, 0, 0);
       return true;
     },
@@ -151,14 +169,14 @@ function dotPattern(ctx, pitch) {
 export function createPrint() {
   let press, dots, pitch, blockedSource;
   return {
-    draw(ctx, video, mirror) {
+    draw(ctx, video, mirror, frameKey = null) {
       if (!video || video.readyState < 2) return;
       const { width, height } = ctx.canvas;
       const source = video.currentSrc || video.srcObject || video;
       if (blockedSource !== source) {
         try {
           if (press === undefined) press = makePress();
-          if (press?.render(ctx, video, mirror)) return;
+          if (press?.render(ctx, video, mirror, frameKey)) return;
         } catch (error) {
           // Don't taint the main canvas with a CORS-restricted video.
           if (error.name === 'SecurityError') blockedSource = source;
